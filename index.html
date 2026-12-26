@@ -1708,56 +1708,106 @@
       ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
       ctx.clip();
 
-      // 2. 繪製 M105D / GAS 彈道刻劃板
-      ctx.strokeStyle = 'rgba(255, 224, 130, 0.92)';
-      ctx.fillStyle = 'rgba(255, 224, 130, 0.95)';
-      ctx.lineWidth = 1.6;
-      ctx.font = 'bold 13px Consolas, monospace';
+      // 2. 繪製 M105D / GAS 彈道刻劃板（中央寬敞留空視窗，不遮蔽目標）
+      const compact = W <= 960 || H <= 480;
+      const lineCol = 'rgba(255, 224, 130, 0.72)';
+      const textCol = 'rgba(255, 232, 150, 0.90)';
+      ctx.strokeStyle = lineCol;
+      ctx.fillStyle = textCol;
+      ctx.lineWidth = compact ? 0.9 : 1.1;
 
-      // 中央垂直主線與水平 0-mil 基準線
+      const allMarks = (state.gasRangeMarks || []).filter(
+        (mk) => mk.range === 400 || mk.range === 800 || mk.range === 1200 || mk.range === 1600 || mk.range === 2000
+      );
+      const effRange = state.effectiveRange || 1200;
+      const centerGap = compact ? 10 : 14;
+      const maxMarkY = allMarks.length
+        ? Math.min(cy + radius * 0.82, cy + allMarks[allMarks.length - 1].mils * pxPerMil + 10)
+        : cy + 20;
+
+      // 水平 0-mil 基準線與中央垂直主線（目標瞄準視窗完全留空）
       ctx.beginPath();
-      ctx.moveTo(cx, cy - radius * 0.55);
-      ctx.lineTo(cx, cy + radius * 0.88);
       ctx.moveTo(cx - radius * 0.72, cy);
+      ctx.lineTo(cx - centerGap, cy);
+      ctx.moveTo(cx + centerGap, cy);
       ctx.lineTo(cx + radius * 0.72, cy);
+      ctx.moveTo(cx, cy - radius * 0.55);
+      ctx.lineTo(cx, cy - centerGap);
+      ctx.moveTo(cx, maxMarkY + 4);
+      ctx.lineTo(cx, cy + radius * 0.86);
       ctx.stroke();
 
       // 橫向密位前置量點（5, 10, 15 mils）
-      ctx.font = '11px Consolas, monospace';
+      ctx.font = compact ? '9px Consolas, monospace' : '11px Consolas, monospace';
       ctx.textAlign = 'center';
       for (const m of [5, 10, 15]) {
         const dx = m * pxPerMil;
+        if (dx < centerGap + 6 || dx > radius * 0.68) continue;
         ctx.beginPath();
-        ctx.arc(cx - dx, cy, 2.2, 0, Math.PI * 2);
-        ctx.arc(cx + dx, cy, 2.2, 0, Math.PI * 2);
+        ctx.arc(cx - dx, cy, 1.4, 0, Math.PI * 2);
+        ctx.arc(cx + dx, cy, 1.4, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillText(String(m), cx - dx, cy - 8);
-        ctx.fillText(String(m), cx + dx, cy - 8);
+        ctx.fillText(String(m), cx - dx, cy - 7);
+        ctx.fillText(String(m), cx + dx, cy - 7);
       }
 
-      // 垂直距離刻度（400m ~ 2400m，重點標註 4, 8, 12, 16, 20）
-      const marks = state.gasRangeMarks || [];
-      const highlightRanges = new Set([400, 800, 1200, 1600, 2000]);
-      ctx.font = 'bold 13px Consolas, monospace';
-      ctx.textAlign = 'left';
-      for (const mk of marks) {
-        const dy = mk.mils * pxPerMil;
-        const y = cy + dy;
-        if (y > cy + radius * 0.85) continue;
+      // 垂直距離刻度：依畫面密度自動篩選（始終保留當前目標距離），左右交錯標註且中央不畫橫線
+      const minTickPx = compact ? 4.5 : 5.5;
+      const marks = [];
+      for (const mk of allMarks) {
+        const y = cy + mk.mils * pxPerMil;
+        if (y > cy + radius * 0.82) continue;
+        const isEff = mk.range === effRange;
+        if (!isEff && marks.length && (y - marks[marks.length - 1].y) < minTickPx) continue;
+        marks.push({ ...mk, y, isEff });
+      }
 
-        const isKey = highlightRanges.has(mk.range);
-        const halfW = isKey ? 18 : (mk.major ? 12 : 7);
+      ctx.font = compact ? 'bold 9px Consolas, monospace' : 'bold 11px Consolas, monospace';
+      ctx.textBaseline = 'middle';
+      const wingIn = centerGap;
+      const wingOut = centerGap + (compact ? 6 : 9);
+      let lastLeftY = -Infinity;
+      let lastRightY = -Infinity;
+      const minLabelGap = compact ? 9 : 12;
 
+      marks.forEach((mk, idx) => {
+        const y = mk.y;
+        ctx.strokeStyle = mk.isEff ? 'rgba(255, 240, 150, 0.96)' : lineCol;
+        ctx.fillStyle = mk.isEff ? '#fff3a0' : textCol;
+        ctx.lineWidth = mk.isEff ? (compact ? 1.2 : 1.5) : (compact ? 0.85 : 1.0);
+
+        // 左右翼細刻度（中央 20~28px 完全透明不擋目標）
         ctx.beginPath();
-        ctx.moveTo(cx - halfW, y);
-        ctx.lineTo(cx + halfW, y);
+        ctx.moveTo(cx - wingOut, y);
+        ctx.lineTo(cx - wingIn, y);
+        ctx.moveTo(cx + wingIn, y);
+        ctx.lineTo(cx + wingOut, y);
         ctx.stroke();
 
-        if (isKey) {
-          const label = String(mk.range / 100); // 8, 12, 16, 20
-          ctx.fillText(label, cx + halfW + 6, y + 4);
+        // 僅在當前目標距離標示極細瞄準點
+        if (mk.isEff) {
+          ctx.beginPath();
+          ctx.arc(cx, y, compact ? 1.0 : 1.2, 0, Math.PI * 2);
+          ctx.fill();
         }
-      }
+
+        const label = String(mk.range / 100);
+        const onRight = idx % 2 === 1;
+        if (onRight) {
+          if (mk.isEff || y - lastRightY >= minLabelGap) {
+            ctx.textAlign = 'left';
+            ctx.fillText(label, cx + wingOut + 4, y);
+            lastRightY = y;
+          }
+        } else {
+          if (mk.isEff || y - lastLeftY >= minLabelGap) {
+            ctx.textAlign = 'right';
+            ctx.fillText(label, cx - wingOut - 4, y);
+            lastLeftY = y;
+          }
+        }
+      });
+      ctx.textBaseline = 'alphabetic';
 
       ctx.restore();
 
