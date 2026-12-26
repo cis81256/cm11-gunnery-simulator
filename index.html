@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>CM11 勇虎式戰車 — 三鏡射擊習會模擬器</title>
   <style>
     :root {
@@ -42,9 +42,11 @@
       position: relative;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       background: #050706;
       cursor: crosshair;
+      touch-action: none;
     }
 
     #hud-canvas {
@@ -600,6 +602,300 @@
       0%, 100% { opacity: 1; }
       50% { opacity: 0.35; }
     }
+
+    /* ===================================================================== */
+    /*  手機 / 平板觸控操作介面與響應式排版                                   */
+    /* ===================================================================== */
+    #mobile-controls {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 14;
+      pointer-events: none;
+    }
+
+    #mobile-controls.active {
+      display: block;
+    }
+
+    .touch-drive-cluster {
+      position: absolute;
+      left: max(10px, env(safe-area-inset-left));
+      bottom: 72px;
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(3, 40px);
+      gap: 4px;
+      pointer-events: auto;
+    }
+
+    .touch-action-cluster {
+      position: absolute;
+      right: max(10px, env(safe-area-inset-right));
+      bottom: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .touch-sub-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .touch-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: #e6f5e8;
+      background: rgba(12, 20, 15, 0.78);
+      border: 1px solid rgba(110, 220, 125, 0.55);
+      border-radius: 6px;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+      padding: 0;
+    }
+
+    .touch-btn:active,
+    .touch-btn.pressed {
+      background: rgba(57, 255, 20, 0.28);
+      border-color: var(--led-green);
+      color: #fff;
+      transform: scale(0.96);
+    }
+
+    .touch-btn.cruise-on {
+      background: rgba(92, 225, 230, 0.28);
+      border-color: var(--led-cyan);
+      color: var(--led-cyan);
+    }
+
+    .touch-btn-small {
+      height: 36px;
+      min-width: 54px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    .touch-btn-laser {
+      width: 114px;
+      height: 44px;
+      font-size: 13px;
+      color: var(--led-amber);
+      border-color: var(--led-amber);
+      background: rgba(42, 30, 8, 0.82);
+    }
+
+    .touch-btn-fire {
+      width: 114px;
+      height: 54px;
+      font-size: 16px;
+      letter-spacing: 0.08em;
+      color: #fff;
+      border: 2px solid var(--led-red);
+      background: rgba(165, 22, 22, 0.86);
+      box-shadow: 0 0 14px rgba(255, 56, 56, 0.4);
+    }
+
+    .touch-btn-fire:active {
+      background: rgba(255, 56, 56, 0.95);
+    }
+
+    .touch-btn-fire.reloading {
+      opacity: 0.45;
+      border-color: #773333;
+      background: rgba(60, 18, 18, 0.75);
+      box-shadow: none;
+    }
+
+    @media (max-width: 1024px), (max-height: 540px), (pointer: coarse) {
+      #controls-cheatsheet,
+      #pointer-hint {
+        display: none !important;
+      }
+
+      #top-bar {
+        top: 6px;
+        left: max(8px, env(safe-area-inset-left));
+        right: calc(max(8px, env(safe-area-inset-right)) + 104px);
+        transform: none;
+        min-width: 0;
+        max-width: none;
+        padding: 4px 10px;
+        gap: 8px;
+      }
+
+      .stage-badge {
+        font-size: 11px;
+        padding: 2px 6px;
+      }
+
+      .mission-title {
+        font-size: 12px;
+      }
+
+      .mission-hint {
+        font-size: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .metric-label {
+        font-size: 9px;
+      }
+
+      .metric-val {
+        font-size: 15px;
+      }
+
+      #sys-msg {
+        top: 52px;
+        font-size: 11px;
+        padding: 3px 10px;
+        max-width: 68vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #radar-panel {
+        top: 6px;
+        right: max(6px, env(safe-area-inset-right));
+        width: 96px;
+        padding: 4px;
+      }
+
+      .radar-header,
+      .radar-footer {
+        font-size: 9px;
+        margin: 2px 0;
+      }
+
+      #radar-canvas {
+        width: 82px;
+        height: 82px;
+      }
+
+      #fcs-dashboard {
+        bottom: max(4px, env(safe-area-inset-bottom));
+        max-width: calc(100vw - 8px);
+        overflow-x: auto;
+        gap: 5px;
+        padding: 4px 6px;
+        scrollbar-width: none;
+      }
+
+      #fcs-dashboard::-webkit-scrollbar {
+        display: none;
+      }
+
+      .fcs-module {
+        padding: 3px 6px;
+        flex-shrink: 0;
+      }
+
+      .fcs-label {
+        font-size: 8px;
+        margin-bottom: 1px;
+      }
+
+      .fcs-sub {
+        font-size: 8px;
+        margin-top: 2px;
+      }
+
+      .led-range {
+        font-size: 17px;
+        min-width: 58px;
+      }
+
+      .tac-btn {
+        font-size: 10px;
+        padding: 3px 6px;
+      }
+
+      .reload-lamp {
+        font-size: 11px;
+        padding: 3px 6px;
+        min-width: 72px;
+      }
+
+      .speed-val {
+        font-size: 14px;
+      }
+
+      .mute-badge {
+        font-size: 10px;
+        padding: 3px 6px;
+      }
+
+      .modal-card {
+        max-height: 92dvh;
+        overflow-y: auto;
+        padding: 14px 18px;
+      }
+
+      .modal-title {
+        font-size: 18px;
+        margin-bottom: 6px;
+      }
+
+      .modal-desc {
+        font-size: 12px;
+        margin-bottom: 10px;
+      }
+
+      .stage-preview-list {
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+
+      .stage-preview-item {
+        padding: 6px 8px;
+        font-size: 11px;
+      }
+
+      .primary-btn {
+        padding: 10px 14px;
+        font-size: 14px;
+      }
+    }
+
+    @media (max-height: 430px) and (pointer: coarse) {
+      .touch-drive-cluster {
+        bottom: 66px;
+        grid-template-columns: repeat(3, 38px);
+        grid-template-rows: repeat(3, 34px);
+      }
+
+      .touch-action-cluster {
+        bottom: 66px;
+        gap: 4px;
+      }
+
+      .touch-btn-small {
+        height: 30px;
+        min-width: 48px;
+      }
+
+      .touch-btn-laser {
+        width: 102px;
+        height: 36px;
+        font-size: 12px;
+      }
+
+      .touch-btn-fire {
+        width: 102px;
+        height: 44px;
+        font-size: 14px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -715,6 +1011,30 @@
         </button>
       </div>
     </div>
+
+    <!-- 手機 / 平板觸控操作層（單指滑動畫面瞄準 + 左右拇指按鈕） -->
+    <div id="mobile-controls">
+      <div class="touch-drive-cluster">
+        <button class="touch-btn" id="touch-cruise" type="button" style="font-size:10px;">定速</button>
+        <button class="touch-btn" id="touch-fwd" type="button">▲</button>
+        <div></div>
+        <button class="touch-btn" id="touch-left" type="button">◀</button>
+        <button class="touch-btn" id="touch-brake" type="button" style="font-size:11px;">停</button>
+        <button class="touch-btn" id="touch-right" type="button">▶</button>
+        <div></div>
+        <button class="touch-btn" id="touch-rev" type="button">▼</button>
+        <div></div>
+      </div>
+
+      <div class="touch-action-cluster">
+        <div class="touch-sub-row">
+          <button class="touch-btn touch-btn-small" id="touch-zoom" type="button">ZOOM</button>
+          <button class="touch-btn touch-btn-small" id="touch-pol" type="button">W/B</button>
+        </div>
+        <button class="touch-btn touch-btn-laser" id="touch-laser" type="button">LASER 測距</button>
+        <button class="touch-btn touch-btn-fire" id="touch-fire" type="button">FIRE 擊發</button>
+      </div>
+    </div>
   </div>
 
   <!-- 開始畫面彈窗 -->
@@ -823,6 +1143,26 @@
     const muteIcon = document.getElementById('mute-icon');
     const muteLabel = document.getElementById('mute-label');
 
+    const mobileControls = document.getElementById('mobile-controls');
+    const touchCruise = document.getElementById('touch-cruise');
+    const touchFwd = document.getElementById('touch-fwd');
+    const touchRev = document.getElementById('touch-rev');
+    const touchLeft = document.getElementById('touch-left');
+    const touchRight = document.getElementById('touch-right');
+    const touchBrake = document.getElementById('touch-brake');
+    const touchZoom = document.getElementById('touch-zoom');
+    const touchPol = document.getElementById('touch-pol');
+    const touchLaser = document.getElementById('touch-laser');
+    const touchFire = document.getElementById('touch-fire');
+
+    const isTouchDevice = () => (
+      window.matchMedia('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.innerWidth <= 960
+    );
+    let cruiseActive = false;
+
     const radarTurretDeg = document.getElementById('radar-turret-deg');
     const radarHullHdg = document.getElementById('radar-hull-hdg');
     const radarTgtCount = document.getElementById('radar-tgt-count');
@@ -871,6 +1211,12 @@
     }
 
     function updatePointerHint() {
+      const touchMode = isTouchDevice();
+      mobileControls.classList.toggle('active', touchMode && hasStarted && !resultShown);
+      if (touchMode) {
+        pointerHint.style.display = 'none';
+        return;
+      }
       const locked = document.pointerLockElement === viewportEl;
       if (hasStarted && !resultShown && !locked) {
         pointerHint.style.display = 'block';
@@ -879,6 +1225,7 @@
       }
     }
     document.addEventListener('pointerlockchange', updatePointerHint);
+    window.addEventListener('resize', updatePointerHint);
 
     // 靜音 UI 更新
     function updateMuteUI(muted) {
@@ -900,16 +1247,19 @@
       startModal.classList.add('hidden');
       audio.init();
       engine.startStage(1);
-      lockPointer();
+      if (!isTouchDevice()) lockPointer();
       updatePointerHint();
     });
 
     btnRestart.addEventListener('click', () => {
       resultShown = false;
+      cruiseActive = false;
+      keyState.KeyW = false;
+      touchCruise.classList.remove('cruise-on');
       resultModal.classList.add('hidden');
       audio.init();
       engine.resetCourse();
-      lockPointer();
+      if (!isTouchDevice()) lockPointer();
       updatePointerHint();
     });
 
@@ -969,9 +1319,9 @@
     // 滑鼠點擊：鎖定游標 / 左鍵射擊 / 右鍵測距
     viewportEl.addEventListener('contextmenu', (e) => e.preventDefault());
     viewportEl.addEventListener('mousedown', (e) => {
-      if (!hasStarted || resultShown) return;
-      // 若點擊底部儀表板按鈕則不觸發射擊或鎖定
-      if (e.target.closest('#fcs-dashboard')) return;
+      if (!hasStarted || resultShown || isTouchDevice()) return;
+      // 若點擊底部儀表板或觸控按鈕則不觸發射擊或鎖定
+      if (e.target.closest('#fcs-dashboard') || e.target.closest('#mobile-controls')) return;
 
       if (document.pointerLockElement !== viewportEl) {
         lockPointer();
@@ -987,6 +1337,110 @@
           audio.playLaserBeep();
         }
       }
+    });
+
+    // 手機 / 平板觸控：單指滑動畫面瞄準（支援多指同時操作）
+    let aimTouchId = null;
+    let aimLastX = 0;
+    let aimLastY = 0;
+
+    viewportEl.addEventListener('touchstart', (e) => {
+      if (!hasStarted || resultShown) return;
+      if (e.target.closest('#fcs-dashboard') || e.target.closest('#mobile-controls') || e.target.closest('.modal-overlay')) return;
+      audio.init();
+      for (const t of e.changedTouches) {
+        if (aimTouchId === null) {
+          aimTouchId = t.identifier;
+          aimLastX = t.clientX;
+          aimLastY = t.clientY;
+          break;
+        }
+      }
+    }, { passive: true });
+
+    viewportEl.addEventListener('touchmove', (e) => {
+      if (aimTouchId === null || !hasStarted || resultShown) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === aimTouchId) {
+          e.preventDefault();
+          const dx = t.clientX - aimLastX;
+          const dy = t.clientY - aimLastY;
+          aimLastX = t.clientX;
+          aimLastY = t.clientY;
+          const zoom = latestState ? latestState.zoom : 3;
+          const sens = 0.0021 * (3 / zoom);
+          engine.rotateTurret(dx * sens, -dy * sens);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    function clearAimTouch(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === aimTouchId) {
+          aimTouchId = null;
+          break;
+        }
+      }
+    }
+    viewportEl.addEventListener('touchend', clearAimTouch, { passive: true });
+    viewportEl.addEventListener('touchcancel', clearAimTouch, { passive: true });
+
+    // 觸控方向鍵輔助（支援長按與多指）
+    function bindHoldButton(btn, code, onPressExtra) {
+      const start = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.init();
+        if (onPressExtra) onPressExtra();
+        keyState[code] = true;
+        btn.classList.add('pressed');
+      };
+      const end = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        keyState[code] = false;
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('touchend', end, { passive: false });
+      btn.addEventListener('touchcancel', end, { passive: false });
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('mouseup', end);
+      btn.addEventListener('mouseleave', end);
+    }
+
+    function setCruise(on) {
+      cruiseActive = !!on;
+      keyState.KeyW = cruiseActive;
+      touchCruise.classList.toggle('cruise-on', cruiseActive);
+    }
+
+    bindHoldButton(touchFwd, 'KeyW', () => { if (cruiseActive) setCruise(false); });
+    bindHoldButton(touchRev, 'KeyS', () => { if (cruiseActive) setCruise(false); });
+    bindHoldButton(touchLeft, 'KeyA');
+    bindHoldButton(touchRight, 'KeyD');
+    bindHoldButton(touchBrake, 'KeyX', () => { if (cruiseActive) setCruise(false); });
+
+    function bindTapButton(btn, fn) {
+      const act = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.init();
+        fn();
+      };
+      btn.addEventListener('touchstart', act, { passive: false });
+      btn.addEventListener('click', (e) => { if (!isTouchDevice()) act(e); });
+    }
+
+    bindTapButton(touchCruise, () => setCruise(!cruiseActive));
+    bindTapButton(touchZoom, () => engine.toggleZoom());
+    bindTapButton(touchPol, () => engine.toggleThermalPolarity());
+    bindTapButton(touchLaser, () => {
+      if (engine.fireLaser()) audio.playLaserBeep();
+    });
+    bindTapButton(touchFire, () => {
+      if (engine.fireMainGun()) audio.playMainGunFire();
     });
 
     // 鍵盤事件完整綁定
@@ -1355,19 +1809,21 @@
 
     /** 左上角光學通道標示牌 */
     function drawOpticBadge(ctx, text, color, borderColor) {
+      const compact = window.innerWidth <= 1024 || window.innerHeight <= 540;
       ctx.save();
-      ctx.font = 'bold 13px Consolas, monospace';
-      const padX = 10;
+      ctx.font = compact ? 'bold 10px Consolas, monospace' : 'bold 13px Consolas, monospace';
+      const padX = compact ? 6 : 10;
+      const h = compact ? 20 : 26;
       const w = ctx.measureText(text).width + padX * 2;
-      const x = 16;
-      const y = 16;
+      const x = compact ? 8 : 16;
+      const y = compact ? 52 : 16;
       ctx.fillStyle = 'rgba(8, 12, 10, 0.78)';
-      ctx.fillRect(x, y, w, 26);
+      ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = 1;
-      ctx.strokeRect(x, y, w, 26);
+      ctx.strokeRect(x, y, w, h);
       ctx.fillStyle = color;
-      ctx.fillText(text, x + padX, y + 17);
+      ctx.fillText(text, x + padX, y + (compact ? 14 : 17));
       ctx.restore();
     }
 
@@ -1531,9 +1987,13 @@
       if (state.isReady) {
         reloadLamp.textContent = 'READY';
         reloadLamp.className = 'reload-lamp ready';
+        touchFire.classList.remove('reloading');
+        touchFire.textContent = 'FIRE 擊發';
       } else {
         reloadLamp.textContent = `LOAD ${state.reloadRemaining.toFixed(1)}s`;
         reloadLamp.className = 'reload-lamp loading';
+        touchFire.classList.add('reloading');
+        touchFire.textContent = `${state.reloadRemaining.toFixed(1)}s`;
       }
       fcsLeadText.textContent = `FCS LEAD: ${state.leadMils.yaw.toFixed(1)} mil`;
 
