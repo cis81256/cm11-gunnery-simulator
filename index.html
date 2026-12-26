@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CM11 勇虎式戰車 — 三鏡射擊習會模擬器</title>
+  <style>
+    :root {
+      --bg-panel: rgba(10, 15, 12, 0.86);
+      --bg-panel-solid: #0b100d;
+      --border-tac: rgba(88, 130, 96, 0.48);
+      --border-bright: rgba(110, 220, 125, 0.7);
+      --text-main: #d8ead8;
+      --text-dim: #7f9c85;
+      --led-red: #ff3838;
+      --led-green: #39ff14;
+      --led-amber: #ffbe2e;
+      --led-cyan: #5ce1e6;
+      --font-mono: 'Consolas', 'Courier New', 'Noto Sans Mono CJK TC', monospace;
+      --font-sans: 'Microsoft JhengHei', 'PingFang TC', 'Segoe UI', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+    }
+
+    /* 主視口與雙層畫布 */
+    #viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #050706;
+      cursor: crosshair;
+    }
+
+    #hud-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* 頂部習會任務列 */
+    #top-bar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-tac);
+      border-radius: 4px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      max-width: calc(100vw - 440px);
+      min-width: 520px;
+      pointer-events: none;
+    }
+
+    .stage-badge {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border: 1px solid var(--led-amber);
+      color: var(--led-amber);
+      background: rgba(255, 190, 46, 0.1);
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .mission-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mission-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f0fff0;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mission-hint {
+      margin-top: 2px;
+      font-size: 12px;
+      color: #b7d3bc;
+      line-height: 1.35;
+    }
+
+    .mission-metrics {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .metric-box {
+      text-align: right;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+    }
+
+    .metric-val {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    #hud-timer {
+      color: var(--led-amber);
+    }
+
+    #hud-timer.urgent {
+      color: var(--led-red);
+      animation: blink-fast 0.6s infinite;
+    }
+
+    #hud-score {
+      color: var(--led-green);
+    }
+
+    /* 系統即時訊息條 */
+    #sys-msg {
+      position: absolute;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 5px 14px;
+      background: rgba(8, 12, 10, 0.84);
+      border: 1px solid rgba(110, 220, 125, 0.45);
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--led-green);
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+
+    #sys-msg.visible {
+      opacity: 1;
+    }
+
+    /* 右上角：車體 / 砲塔指向雷達 */
+    #radar-panel {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 10;
+      width: 176px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-tac);
+      border-radius: 4px;
+      padding: 8px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+
+    .radar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+      letter-spacing: 0.05em;
+    }
+
+    #radar-canvas {
+      display: block;
+      width: 158px;
+      height: 158px;
+      margin: 0 auto;
+      background: rgba(4, 9, 6, 0.9);
+      border: 1px solid rgba(88, 130, 96, 0.35);
+      border-radius: 50%;
+    }
+
+    .radar-footer {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-main);
+      margin-top: 6px;
+    }
+
+    /* 左下角：半透明操作按鍵速查表 */
+    #controls-cheatsheet {
+      position: absolute;
+      left: 12px;
+      bottom: 98px;
+      z-index: 10;
+      background: rgba(9, 13, 11, 0.72);
+      border: 1px solid rgba(88, 130, 96, 0.35);
+      border-radius: 4px;
+      padding: 8px 11px;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #b8cfb9;
+      pointer-events: none;
+      backdrop-filter: blur(2px);
+    }
+
+    #controls-cheatsheet .cs-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--led-amber);
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+      border-bottom: 1px solid rgba(88, 130, 96, 0.28);
+      padding-bottom: 2px;
+    }
+
+    .cs-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .cs-key {
+      font-family: var(--font-mono);
+      color: #eef8ee;
+      font-weight: 700;
+    }
+
+    /* 底部數位射控儀表板 */
+    #fcs-dashboard {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-tac);
+      border-radius: 5px;
+      box-shadow: 0 6px 26px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(5px);
+    }
+
+    .fcs-module {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 4px 10px;
+      background: rgba(4, 8, 6, 0.75);
+      border: 1px solid rgba(88, 130, 96, 0.3);
+      border-radius: 3px;
+    }
+
+    .fcs-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+
+    /* LED 測距讀數 */
+    .led-range {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--led-red);
+      text-shadow: 0 0 8px rgba(255, 56, 56, 0.65);
+      line-height: 1;
+      min-width: 92px;
+      text-align: right;
+    }
+
+    .led-range.off {
+      color: #6b2424;
+      text-shadow: none;
+    }
+
+    .led-unit {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-left: 3px;
+    }
+
+    .fcs-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    /* 彈種與裝填狀態燈 */
+    .lamp-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .tac-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      background: rgba(20, 28, 22, 0.9);
+      color: var(--text-dim);
+      border: 1px solid rgba(88, 130, 96, 0.4);
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .tac-btn:hover {
+      border-color: var(--border-bright);
+      color: #fff;
+    }
+
+    .tac-btn.active {
+      background: rgba(57, 255, 20, 0.16);
+      color: var(--led-green);
+      border-color: var(--led-green);
+      box-shadow: 0 0 8px rgba(57, 255, 20, 0.25);
+    }
+
+    .tac-btn.active-amber {
+      background: rgba(255, 190, 46, 0.16);
+      color: var(--led-amber);
+      border-color: var(--led-amber);
+      box-shadow: 0 0 8px rgba(255, 190, 46, 0.25);
+    }
+
+    .tac-btn.faulted {
+      opacity: 0.35;
+      border-color: rgba(255, 56, 56, 0.45);
+      color: #9e5a5a;
+      cursor: not-allowed;
+    }
+
+    .reload-lamp {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 3px;
+      min-width: 106px;
+      text-align: center;
+      letter-spacing: 0.05em;
+    }
+
+    .reload-lamp.ready {
+      color: var(--led-green);
+      background: rgba(57, 255, 20, 0.14);
+      border: 1px solid var(--led-green);
+      text-shadow: 0 0 6px rgba(57, 255, 20, 0.55);
+    }
+
+    .reload-lamp.loading {
+      color: var(--led-red);
+      background: rgba(255, 56, 56, 0.15);
+      border: 1px solid var(--led-red);
+      animation: blink-fast 0.55s infinite;
+    }
+
+    .speed-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--led-cyan);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .speed-val.warn {
+      color: var(--led-amber);
+    }
+
+    .mute-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 5px 9px;
+      border-radius: 3px;
+      border: 1px solid rgba(88, 130, 96, 0.4);
+      background: rgba(20, 28, 22, 0.9);
+      color: var(--led-green);
+      cursor: pointer;
+    }
+
+    .mute-badge.muted {
+      color: var(--led-red);
+      border-color: rgba(255, 56, 56, 0.6);
+      background: rgba(255, 56, 56, 0.12);
+    }
+
+    /* 滑鼠未鎖定提示條 */
+    #pointer-hint {
+      position: absolute;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      padding: 6px 14px;
+      background: rgba(255, 190, 46, 0.16);
+      border: 1px solid var(--led-amber);
+      color: var(--led-amber);
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      pointer-events: none;
+      display: none;
+    }
+
+    /* 開始與結算彈窗 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 7, 5, 0.84);
+      backdrop-filter: blur(6px);
+    }
+
+    .modal-overlay.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: min(640px, 92vw);
+      background: #0c120e;
+      border: 1px solid var(--border-bright);
+      border-radius: 6px;
+      padding: 26px 30px;
+      box-shadow: 0 12px 48px rgba(0, 0, 0, 0.85);
+    }
+
+    .modal-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--led-amber);
+      letter-spacing: 0.14em;
+      margin-bottom: 6px;
+    }
+
+    .modal-title {
+      margin: 0 0 12px 0;
+      font-size: 24px;
+      font-weight: 700;
+      color: #f3fff3;
+    }
+
+    .modal-desc {
+      font-size: 14px;
+      color: #b7ceb9;
+      line-height: 1.65;
+      margin-bottom: 18px;
+    }
+
+    .stage-preview-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .stage-preview-item {
+      padding: 8px 10px;
+      background: rgba(20, 30, 23, 0.7);
+      border: 1px solid rgba(88, 130, 96, 0.35);
+      border-radius: 4px;
+      font-size: 12px;
+      color: #d0e5d1;
+    }
+
+    .stage-preview-item strong {
+      display: block;
+      color: var(--led-green);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      margin-bottom: 2px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 13px 20px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #071208;
+      background: var(--led-green);
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    /* 結算表格 */
+    .result-summary {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(16, 24, 18, 0.9);
+      border: 1px solid var(--border-tac);
+      border-radius: 4px;
+      margin-bottom: 16px;
+    }
+
+    .result-total-score {
+      font-family: var(--font-mono);
+      font-size: 36px;
+      font-weight: 700;
+    }
+
+    .result-verdict {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 4px;
+    }
+
+    .result-verdict.pass {
+      color: var(--led-green);
+      border: 1px solid var(--led-green);
+      background: rgba(57, 255, 20, 0.14);
+    }
+
+    .result-verdict.fail {
+      color: var(--led-red);
+      border: 1px solid var(--led-red);
+      background: rgba(255, 56, 56, 0.14);
+    }
+
+    .result-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+
+    .result-table th, .result-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(88, 130, 96, 0.25);
+      text-align: left;
+    }
+
+    .result-table th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    @keyframes blink-fast {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="hud-canvas"></canvas>
+
+    <!-- 頂部習會任務列 -->
+    <div id="top-bar">
+      <div class="stage-badge" id="hud-stage-badge">STAGE 1/4</div>
+      <div class="mission-info">
+        <div class="mission-title" id="hud-stage-title">階段 1：白晝鏡・靜對靜 1200m</div>
+        <div class="mission-hint" id="hud-stage-hint">待命中...</div>
+      </div>
+      <div class="mission-metrics">
+        <div class="metric-box">
+          <div class="metric-label">TIME LEFT</div>
+          <div class="metric-val" id="hud-timer">20.0s</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">SCORE</div>
+          <div class="metric-val" id="hud-score">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sys-msg"></div>
+    <div id="pointer-hint">滑鼠未鎖定 — 點擊畫面進入射手瞄準（ESC 釋放游標）</div>
+
+    <!-- 右上角車體 / 砲塔指向雷達 -->
+    <div id="radar-panel">
+      <div class="radar-header">
+        <span>TACTICAL RADAR</span>
+        <span id="radar-turret-deg">000°</span>
+      </div>
+      <canvas id="radar-canvas" width="158" height="158"></canvas>
+      <div class="radar-footer">
+        <span id="radar-hull-hdg">HDG 000°</span>
+        <span id="radar-tgt-count">TGT 0</span>
+      </div>
+    </div>
+
+    <!-- 左下角操作按鍵速查表 -->
+    <div id="controls-cheatsheet">
+      <div class="cs-title">GUNNER CONTROLS</div>
+      <div class="cs-row"><span>車體移動 / 煞車</span><span class="cs-key">WASD / X</span></div>
+      <div class="cs-row"><span>砲塔瞄準 / 精細</span><span class="cs-key">滑鼠 / SHIFT</span></div>
+      <div class="cs-row"><span>雷射測距</span><span class="cs-key">F / 右鍵</span></div>
+      <div class="cs-row"><span>主砲擊發</span><span class="cs-key">滑鼠左鍵</span></div>
+      <div class="cs-row"><span>三鏡切換</span><span class="cs-key">F1 / F2 / F3 / V</span></div>
+      <div class="cs-row"><span>倍率 / 熱像極性</span><span class="cs-key">Z / T</span></div>
+      <div class="cs-row"><span>目標距離切換</span><span class="cs-key">R (1200/800/400)</span></div>
+      <div class="cs-row"><span>彈種切換 / 靜音</span><span class="cs-key">1 / 2 / M</span></div>
+    </div>
+
+    <!-- 底部數位射控儀表板 -->
+    <div id="fcs-dashboard">
+      <div class="fcs-module">
+        <div class="fcs-label">LASER RANGE (m)</div>
+        <div style="display:flex;align-items:baseline;">
+          <span class="led-range off" id="led-range">----</span>
+          <span class="led-unit">m</span>
+        </div>
+        <div class="fcs-sub" id="laser-status-text">STANDBY</div>
+      </div>
+
+      <div class="fcs-module">
+        <div class="fcs-label">TARGET RANGE (R)</div>
+        <div class="lamp-row">
+          <button class="tac-btn active" id="btn-range-std" type="button">STD</button>
+          <button class="tac-btn" id="btn-range-1200" type="button">1200</button>
+          <button class="tac-btn" id="btn-range-800" type="button">800</button>
+          <button class="tac-btn" id="btn-range-400" type="button">400</button>
+        </div>
+        <div class="fcs-sub" id="target-range-text">ACTIVE: 1200m (STD)</div>
+      </div>
+
+      <div class="fcs-module">
+        <div class="fcs-label">AMMO SELECT (1 / 2)</div>
+        <div class="lamp-row">
+          <button class="tac-btn active" id="btn-ammo-apfsds" type="button">APFSDS</button>
+          <button class="tac-btn" id="btn-ammo-heat" type="button">HEAT</button>
+        </div>
+        <div class="fcs-sub" id="ammo-vel-text">V0 1500 m/s</div>
+      </div>
+
+      <div class="fcs-module">
+        <div class="fcs-label">MAIN GUN STATUS</div>
+        <div class="reload-lamp ready" id="reload-lamp">READY</div>
+        <div class="fcs-sub" id="fcs-lead-text">FCS LEAD: 0.0 mil</div>
+      </div>
+
+      <div class="fcs-module">
+        <div class="fcs-label">HULL SPEED</div>
+        <div class="speed-val" id="hud-speed">0.0 <span style="font-size:11px;color:var(--text-dim);">km/h</span></div>
+        <div class="fcs-sub" id="hud-super-elev">SE: 0.0 mil</div>
+      </div>
+
+      <div class="fcs-module">
+        <div class="fcs-label">OPTIC CHANNELS (F1/F2/F3/V)</div>
+        <div class="lamp-row">
+          <button class="tac-btn active" id="btn-optic-day" type="button">DAY</button>
+          <button class="tac-btn" id="btn-optic-cvtts" type="button">CVTTS</button>
+          <button class="tac-btn" id="btn-optic-gas" type="button">GAS</button>
+        </div>
+        <div class="fcs-sub" id="optic-zoom-text">ZOOM: 3X</div>
+      </div>
+
+      <div class="fcs-module" style="justify-content:center;">
+        <div class="fcs-label">AUDIO (M)</div>
+        <button class="mute-badge" id="btn-mute" type="button">
+          <span id="mute-icon">🔊</span>
+          <span id="mute-label">ON</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 開始畫面彈窗 -->
+  <div class="modal-overlay" id="start-modal">
+    <div class="modal-card">
+      <div class="modal-tag">CM11 BRAVE TIGER // GUNNERY QUALIFICATION</div>
+      <h1 class="modal-title">CM11 勇虎式戰車 — 三鏡射擊習會模擬器</h1>
+      <p class="modal-desc">
+        歡迎進入 CM11 射手席。本次測考共四個實彈射擊階段，整合 <strong>GPS 白晝鏡</strong>、<strong>CVTTS 熱像儀</strong> 與 <strong>GAS 管狀輔助瞄準鏡</strong>，並搭載數位彈道射控與程式化戰車音效。及格標準為 <strong>70 分</strong>。
+      </p>
+      <div class="stage-preview-list">
+        <div class="stage-preview-item">
+          <strong>STAGE 1 // GPS DAY</strong>
+          白晝靜對靜 1200m（戰車靶 APFSDS / 工事靶 HEAT）
+        </div>
+        <div class="stage-preview-item">
+          <strong>STAGE 2 // STABILIZED</strong>
+          白晝動對動 1500m（保持車速 &gt; 14.4 km/h 追瞄）
+        </div>
+        <div class="stage-preview-item">
+          <strong>STAGE 3 // CVTTS FLIR</strong>
+          夜間煙幕移動靶 1600m（T 切換白熱 / 黑熱）
+        </div>
+        <div class="stage-preview-item">
+          <strong>STAGE 4 // GAS MANUAL</strong>
+          FCS 故障降級 1200m（手算密位刻劃板下墜修正）
+        </div>
+      </div>
+      <button class="primary-btn" id="btn-start" type="button">進入戰車射手席</button>
+    </div>
+  </div>
+
+  <!-- 成績結算彈窗 -->
+  <div class="modal-overlay hidden" id="result-modal">
+    <div class="modal-card">
+      <div class="modal-tag">QUALIFICATION DEBRIEF // 習會成績結算</div>
+      <h2 class="modal-title">射擊測考完成</h2>
+      <div class="result-summary">
+        <div>
+          <div class="fcs-label">TOTAL SCORE (PASS ≥ 70)</div>
+          <div class="result-total-score" id="res-total-score">0</div>
+        </div>
+        <div class="result-verdict pass" id="res-verdict">合格 QUALIFIED</div>
+      </div>
+      <table class="result-table">
+        <thead>
+          <tr>
+            <th>階段</th>
+            <th>任務名稱</th>
+            <th>命中 / 射擊</th>
+            <th>耗時</th>
+            <th>得分</th>
+          </tr>
+        </thead>
+        <tbody id="res-tbody"></tbody>
+      </table>
+      <button class="primary-btn" id="btn-restart" type="button">重新測考</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { CM11GunneryEngine } from './cm11_gunnery_core.js';
+    import { CM11AudioEngine } from './cm11_audio.js';
+
+    const MILS_PER_RAD = 3200 / Math.PI;
+
+    // DOM 元素參照
+    const viewportEl = document.getElementById('viewport');
+    const hudCanvas = document.getElementById('hud-canvas');
+    const hudCtx = hudCanvas.getContext('2d');
+    const radarCanvas = document.getElementById('radar-canvas');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    const startModal = document.getElementById('start-modal');
+    const resultModal = document.getElementById('result-modal');
+    const btnStart = document.getElementById('btn-start');
+    const btnRestart = document.getElementById('btn-restart');
+    const pointerHint = document.getElementById('pointer-hint');
+
+    const hudStageBadge = document.getElementById('hud-stage-badge');
+    const hudStageTitle = document.getElementById('hud-stage-title');
+    const hudStageHint = document.getElementById('hud-stage-hint');
+    const hudTimer = document.getElementById('hud-timer');
+    const hudScore = document.getElementById('hud-score');
+    const sysMsg = document.getElementById('sys-msg');
+
+    const ledRange = document.getElementById('led-range');
+    const laserStatusText = document.getElementById('laser-status-text');
+    const btnRangeStd = document.getElementById('btn-range-std');
+    const btnRange1200 = document.getElementById('btn-range-1200');
+    const btnRange800 = document.getElementById('btn-range-800');
+    const btnRange400 = document.getElementById('btn-range-400');
+    const targetRangeText = document.getElementById('target-range-text');
+    const btnAmmoApfsds = document.getElementById('btn-ammo-apfsds');
+    const btnAmmoHeat = document.getElementById('btn-ammo-heat');
+    const ammoVelText = document.getElementById('ammo-vel-text');
+    const reloadLamp = document.getElementById('reload-lamp');
+    const fcsLeadText = document.getElementById('fcs-lead-text');
+    const hudSpeed = document.getElementById('hud-speed');
+    const hudSuperElev = document.getElementById('hud-super-elev');
+    const btnOpticDay = document.getElementById('btn-optic-day');
+    const btnOpticCvtts = document.getElementById('btn-optic-cvtts');
+    const btnOpticGas = document.getElementById('btn-optic-gas');
+    const opticZoomText = document.getElementById('optic-zoom-text');
+    const btnMute = document.getElementById('btn-mute');
+    const muteIcon = document.getElementById('mute-icon');
+    const muteLabel = document.getElementById('mute-label');
+
+    const radarTurretDeg = document.getElementById('radar-turret-deg');
+    const radarHullHdg = document.getElementById('radar-hull-hdg');
+    const radarTgtCount = document.getElementById('radar-tgt-count');
+
+    const resTotalScore = document.getElementById('res-total-score');
+    const resVerdict = document.getElementById('res-verdict');
+    const resTbody = document.getElementById('res-tbody');
+
+    // 鍵盤狀態物件（傳入 engine.setInput）
+    const keyState = {};
+    let latestState = null;
+    let hasStarted = false;
+    let resultShown = false;
+
+    // 音效與核心引擎初始化
+    const audio = new CM11AudioEngine();
+    const engine = new CM11GunneryEngine(
+      viewportEl,
+      onHudUpdate,
+      () => audio.playTargetExplosion()
+    );
+    engine.setInput(keyState);
+
+    // 同步 HUD Canvas 尺寸
+    function resizeHudCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = viewportEl.clientWidth || window.innerWidth;
+      const h = viewportEl.clientHeight || window.innerHeight;
+      if (hudCanvas.width !== Math.floor(w * dpr) || hudCanvas.height !== Math.floor(h * dpr)) {
+        hudCanvas.width = Math.floor(w * dpr);
+        hudCanvas.height = Math.floor(h * dpr);
+      }
+    }
+    window.addEventListener('resize', resizeHudCanvas);
+    resizeHudCanvas();
+
+    // Pointer Lock 輔助
+    function lockPointer() {
+      try {
+        if (document.pointerLockElement !== viewportEl) {
+          viewportEl.requestPointerLock();
+        }
+      } catch (_) {
+        // 忽略瀏覽器安全限制例外
+      }
+    }
+
+    function updatePointerHint() {
+      const locked = document.pointerLockElement === viewportEl;
+      if (hasStarted && !resultShown && !locked) {
+        pointerHint.style.display = 'block';
+      } else {
+        pointerHint.style.display = 'none';
+      }
+    }
+    document.addEventListener('pointerlockchange', updatePointerHint);
+
+    // 靜音 UI 更新
+    function updateMuteUI(muted) {
+      if (muted) {
+        btnMute.classList.add('muted');
+        muteIcon.textContent = '🔇';
+        muteLabel.textContent = 'MUTED';
+      } else {
+        btnMute.classList.remove('muted');
+        muteIcon.textContent = '🔊';
+        muteLabel.textContent = 'ON';
+      }
+    }
+
+    // 開始與重新測考
+    btnStart.addEventListener('click', () => {
+      hasStarted = true;
+      resultShown = false;
+      startModal.classList.add('hidden');
+      audio.init();
+      engine.startStage(1);
+      lockPointer();
+      updatePointerHint();
+    });
+
+    btnRestart.addEventListener('click', () => {
+      resultShown = false;
+      resultModal.classList.add('hidden');
+      audio.init();
+      engine.resetCourse();
+      lockPointer();
+      updatePointerHint();
+    });
+
+    // 底部面板按鈕事件
+    btnRangeStd.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setTargetRange(null);
+    });
+    btnRange1200.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setTargetRange(1200);
+    });
+    btnRange800.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setTargetRange(800);
+    });
+    btnRange400.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setTargetRange(400);
+    });
+    btnAmmoApfsds.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setAmmo('APFSDS');
+    });
+    btnAmmoHeat.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setAmmo('HEAT');
+    });
+    btnOpticDay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setOpticMode('DAY');
+    });
+    btnOpticCvtts.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setOpticMode('CVTTS');
+    });
+    btnOpticGas.addEventListener('click', (e) => {
+      e.stopPropagation();
+      engine.setOpticMode('GAS');
+    });
+    btnMute.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const muted = audio.toggleMute();
+      updateMuteUI(muted);
+    });
+
+    // 滑鼠移動（砲塔旋轉，依倍率自動調整靈敏度）
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== viewportEl) return;
+      if (!hasStarted || resultShown) return;
+      const zoom = latestState ? latestState.zoom : 3;
+      const precision = (keyState.ShiftLeft || keyState.ShiftRight) ? 0.35 : 1.0;
+      const sens = 0.00055 * (3 / zoom) * precision;
+      engine.rotateTurret(e.movementX * sens, -e.movementY * sens);
+    });
+
+    // 滑鼠點擊：鎖定游標 / 左鍵射擊 / 右鍵測距
+    viewportEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    viewportEl.addEventListener('mousedown', (e) => {
+      if (!hasStarted || resultShown) return;
+      // 若點擊底部儀表板按鈕則不觸發射擊或鎖定
+      if (e.target.closest('#fcs-dashboard')) return;
+
+      if (document.pointerLockElement !== viewportEl) {
+        lockPointer();
+        return;
+      }
+
+      if (e.button === 0) {
+        if (engine.fireMainGun()) {
+          audio.playMainGunFire();
+        }
+      } else if (e.button === 2) {
+        if (engine.fireLaser()) {
+          audio.playLaserBeep();
+        }
+      }
+    });
+
+    // 鍵盤事件完整綁定
+    window.addEventListener('keydown', (e) => {
+      keyState[e.code] = true;
+      keyState[e.key.toUpperCase()] = true;
+
+      if (['F1', 'F2', 'F3', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+
+      if (!hasStarted || resultShown) return;
+
+      switch (e.code) {
+        case 'F1':
+          engine.setOpticMode('DAY');
+          break;
+        case 'F2':
+          engine.setOpticMode('CVTTS');
+          break;
+        case 'F3':
+          engine.setOpticMode('GAS');
+          break;
+        case 'KeyV':
+          engine.cycleOpticMode();
+          break;
+        case 'KeyZ':
+          engine.toggleZoom();
+          break;
+        case 'KeyT':
+          engine.toggleThermalPolarity();
+          break;
+        case 'KeyR':
+          engine.cycleTargetRange();
+          break;
+        case 'KeyF':
+          if (engine.fireLaser()) {
+            audio.playLaserBeep();
+          }
+          break;
+        case 'Digit1':
+        case 'Numpad1':
+          engine.setAmmo('APFSDS');
+          break;
+        case 'Digit2':
+        case 'Numpad2':
+          engine.setAmmo('HEAT');
+          break;
+        case 'KeyM': {
+          const muted = audio.toggleMute();
+          updateMuteUI(muted);
+          break;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keyState[e.code] = false;
+      keyState[e.key.toUpperCase()] = false;
+    });
+
+    window.addEventListener('blur', () => {
+      for (const k of Object.keys(keyState)) keyState[k] = false;
+    });
+
+    /* ===================================================================== */
+    /*  Canvas 2D：CM11 三鏡光學遮罩與分劃線繪製                              */
+    /* ===================================================================== */
+
+    function drawReticleHUD(state) {
+      resizeHudCanvas();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = hudCanvas.width / dpr;
+      const H = hudCanvas.height / dpr;
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+
+      hudCtx.save();
+      hudCtx.scale(dpr, dpr);
+      hudCtx.clearRect(0, 0, W, H);
+
+      // 依當前垂直 FOV 精確計算每密位對應像素數
+      const fovRad = (state.fovDeg || 22) * Math.PI / 180;
+      const pxPerRad = (H * 0.5) / Math.tan(fovRad * 0.5);
+      const pxPerMil = pxPerRad / MILS_PER_RAD;
+
+      if (state.opticMode === 'DAY') {
+        drawDayOptic(hudCtx, W, H, cx, cy, pxPerMil, state);
+      } else if (state.opticMode === 'CVTTS') {
+        drawCvttsOptic(hudCtx, W, H, cx, cy, pxPerMil, state);
+      } else {
+        drawGasOptic(hudCtx, W, H, cx, cy, pxPerMil, state);
+      }
+
+      // 雷射發射瞬間脈衝光環
+      if (state.laserFlash > 0.04) {
+        hudCtx.save();
+        hudCtx.strokeStyle = `rgba(255, 60, 60, ${state.laserFlash * 0.85})`;
+        hudCtx.lineWidth = 2;
+        const r = 10 + (1 - state.laserFlash) * 26;
+        hudCtx.beginPath();
+        hudCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        hudCtx.stroke();
+        hudCtx.restore();
+      }
+
+      hudCtx.restore();
+    }
+
+    /** 模式一：GPS 白晝光學鏡 */
+    function drawDayOptic(ctx, W, H, cx, cy, pxPerMil, state) {
+      // 輕微光學暗角
+      const vig = ctx.createRadialGradient(cx, cy, H * 0.36, cx, cy, Math.hypot(cx, cy));
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.45)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+
+      // 軍規發光紅色精準十字線
+      ctx.save();
+      ctx.strokeStyle = '#ff2b2b';
+      ctx.fillStyle = '#ff2b2b';
+      ctx.shadowColor = 'rgba(255, 35, 35, 0.8)';
+      ctx.shadowBlur = 5;
+      ctx.lineWidth = 1.4;
+
+      const gap = 8;
+      const arm = Math.min(W, H) * 0.28;
+
+      // 十字主線
+      ctx.beginPath();
+      ctx.moveTo(cx - arm, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + arm, cy);
+      ctx.moveTo(cx, cy - arm * 0.7); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + arm * 0.7);
+      ctx.stroke();
+
+      // 中央瞄準點
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 左右密位測距刻度（每 5 mils 標記，10 mils 較長）
+      ctx.font = '10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      for (let m = 5; m <= 30; m += 5) {
+        const dx = m * pxPerMil;
+        if (dx > arm - 10) break;
+        const tickH = (m % 10 === 0) ? 9 : 5;
+        ctx.beginPath();
+        ctx.moveTo(cx - dx, cy - tickH); ctx.lineTo(cx - dx, cy + tickH);
+        ctx.moveTo(cx + dx, cy - tickH); ctx.lineTo(cx + dx, cy + tickH);
+        ctx.stroke();
+        if (m % 10 === 0) {
+          ctx.fillText(String(m), cx - dx, cy + 20);
+          ctx.fillText(String(m), cx + dx, cy + 20);
+        }
+      }
+
+      // 下方垂直密位刻度
+      for (let m = 5; m <= 20; m += 5) {
+        const dy = m * pxPerMil;
+        if (dy > arm * 0.7 - 8) break;
+        const tickW = (m % 10 === 0) ? 8 : 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - tickW, cy + dy); ctx.lineTo(cx + tickW, cy + dy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 若有動態前置量偏移，顯示綠色虛線前置指示框
+      if (state.fcsActive) {
+        drawLeadBox(ctx, W, H, state);
+      }
+
+      // 左上角模式標示
+      drawOpticBadge(ctx, `GPS DAY 3X/10X  [${state.zoom}X]`, '#ff4b4b', 'rgba(255, 60, 60, 0.45)');
+    }
+
+    /** 模式二：CVTTS 熱像儀 */
+    function drawCvttsOptic(ctx, W, H, cx, cy, pxPerMil, state) {
+      const isWhiteHot = state.thermalPolarity === 'WHITE_HOT';
+      const retColor = isWhiteHot ? '#39ff14' : '#e6ffff';
+      const outlineColor = isWhiteHot ? 'rgba(0, 20, 0, 0.75)' : 'rgba(0, 0, 0, 0.9)';
+
+      // 早期數位熱顯像儀微弱掃描線與邊框
+      ctx.save();
+      ctx.fillStyle = isWhiteHot ? 'rgba(0, 255, 70, 0.025)' : 'rgba(0, 0, 0, 0.03)';
+      for (let y = 0; y < H; y += 4) {
+        ctx.fillRect(0, y, W, 1);
+      }
+
+      // 數位視窗邊框角標
+      const pad = 28;
+      const bw = 42;
+      ctx.strokeStyle = retColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      // 左上
+      ctx.moveTo(pad, pad + bw); ctx.lineTo(pad, pad); ctx.lineTo(pad + bw, pad);
+      // 右上
+      ctx.moveTo(W - pad - bw, pad); ctx.lineTo(W - pad, pad); ctx.lineTo(W - pad, pad + bw);
+      // 左下
+      ctx.moveTo(pad, H - pad - bw); ctx.lineTo(pad, H - pad); ctx.lineTo(pad + bw, H - pad);
+      // 右下
+      ctx.moveTo(W - pad - bw, H - pad); ctx.lineTo(W - pad, H - pad); ctx.lineTo(W - pad, H - pad - bw);
+      ctx.stroke();
+
+      // 粗線十字分劃線（先描深色外框再畫高對比內線，確保白熱/黑熱下皆清晰）
+      const arm = Math.min(W, H) * 0.24;
+      const gap = 12;
+
+      const drawCross = (strokeStyle, width) => {
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(cx - arm, cy); ctx.lineTo(cx - gap, cy);
+        ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + arm, cy);
+        ctx.moveTo(cx, cy - arm * 0.72); ctx.lineTo(cx, cy - gap);
+        ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + arm * 0.72);
+        // 中央精細框
+        ctx.strokeRect(cx - gap, cy - gap, gap * 2, gap * 2);
+        ctx.stroke();
+      };
+
+      drawCross(outlineColor, 4.5);
+      drawCross(retColor, 2.2);
+
+      // 中心點
+      ctx.fillStyle = retColor;
+      ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+      ctx.restore();
+
+      if (state.fcsActive) {
+        drawLeadBox(ctx, W, H, state);
+      }
+
+      const polTag = isWhiteHot ? 'W-HOT' : 'B-HOT';
+      drawOpticBadge(ctx, `CVTTS FLIR [${polTag}] 3X/10X  [${state.zoom}X]`, retColor, retColor);
+    }
+
+    /** 模式三：GAS 管狀輔助瞄準鏡（降級模式） */
+    function drawGasOptic(ctx, W, H, cx, cy, pxPerMil, state) {
+      const radius = Math.min(W, H) * 0.41;
+
+      // 1. 繪製真實望遠鏡筒黑色圓形暗角遮罩（四周全黑，中央圓形視野）
+      ctx.save();
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+
+      // 鏡筒內緣柔化陰影
+      const edgeGrad = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius);
+      edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      edgeGrad.addColorStop(1, 'rgba(0,0,0,0.92)');
+      ctx.fillStyle = edgeGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 限制繪圖區域在圓形視野內
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
+      ctx.clip();
+
+      // 2. 繪製 M105D / GAS 彈道刻劃板
+      ctx.strokeStyle = 'rgba(255, 224, 130, 0.92)';
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.95)';
+      ctx.lineWidth = 1.6;
+      ctx.font = 'bold 13px Consolas, monospace';
+
+      // 中央垂直主線與水平 0-mil 基準線
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - radius * 0.55);
+      ctx.lineTo(cx, cy + radius * 0.88);
+      ctx.moveTo(cx - radius * 0.72, cy);
+      ctx.lineTo(cx + radius * 0.72, cy);
+      ctx.stroke();
+
+      // 橫向密位前置量點（5, 10, 15 mils）
+      ctx.font = '11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      for (const m of [5, 10, 15]) {
+        const dx = m * pxPerMil;
+        ctx.beginPath();
+        ctx.arc(cx - dx, cy, 2.2, 0, Math.PI * 2);
+        ctx.arc(cx + dx, cy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(String(m), cx - dx, cy - 8);
+        ctx.fillText(String(m), cx + dx, cy - 8);
+      }
+
+      // 垂直距離刻度（400m ~ 2400m，重點標註 4, 8, 12, 16, 20）
+      const marks = state.gasRangeMarks || [];
+      const highlightRanges = new Set([400, 800, 1200, 1600, 2000]);
+      ctx.font = 'bold 13px Consolas, monospace';
+      ctx.textAlign = 'left';
+      for (const mk of marks) {
+        const dy = mk.mils * pxPerMil;
+        const y = cy + dy;
+        if (y > cy + radius * 0.85) continue;
+
+        const isKey = highlightRanges.has(mk.range);
+        const halfW = isKey ? 18 : (mk.major ? 12 : 7);
+
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW, y);
+        ctx.lineTo(cx + halfW, y);
+        ctx.stroke();
+
+        if (isKey) {
+          const label = String(mk.range / 100); // 8, 12, 16, 20
+          ctx.fillText(label, cx + halfW + 6, y + 4);
+        }
+      }
+
+      ctx.restore();
+
+      // 鏡筒金屬外環微光
+      ctx.save();
+      ctx.strokeStyle = 'rgba(90, 105, 92, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 左上角黃色警示字樣
+      drawOpticBadge(
+        ctx,
+        `GAS AUX 8X - FCS DEGRADED (MANUAL) [${state.ammo}]`,
+        '#ffbe2e',
+        'rgba(255, 190, 46, 0.65)'
+      );
+    }
+
+    /** 繪製 FCS 動態前置量綠色虛線框 */
+    function drawLeadBox(ctx, W, H, state) {
+      const sx = (state.leadNdc.x * 0.5 + 0.5) * W;
+      const sy = (-state.leadNdc.y * 0.5 + 0.5) * H;
+      if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+
+      ctx.save();
+      ctx.strokeStyle = '#39ff14';
+      ctx.fillStyle = '#39ff14';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      const box = 16;
+      ctx.strokeRect(sx - box * 0.5, sy - box * 0.5, box, box);
+
+      // 準星至前置框的輔助連線
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, H * 0.5);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.95;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.fillText('LEAD', sx + box * 0.5 + 5, sy + 3);
+      ctx.restore();
+    }
+
+    /** 左上角光學通道標示牌 */
+    function drawOpticBadge(ctx, text, color, borderColor) {
+      ctx.save();
+      ctx.font = 'bold 13px Consolas, monospace';
+      const padX = 10;
+      const w = ctx.measureText(text).width + padX * 2;
+      const x = 16;
+      const y = 16;
+      ctx.fillStyle = 'rgba(8, 12, 10, 0.78)';
+      ctx.fillRect(x, y, w, 26);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, 26);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x + padX, y + 17);
+      ctx.restore();
+    }
+
+    /* ===================================================================== */
+    /*  右上角：戰車車體 / 砲塔指向雷達                                      */
+    /* ===================================================================== */
+
+    function drawRadar(state) {
+      const ctx = radarCtx;
+      const W = radarCanvas.width;
+      const H = radarCanvas.height;
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+      const R = W * 0.46;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // 距離環
+      ctx.strokeStyle = 'rgba(88, 130, 96, 0.28)';
+      ctx.lineWidth = 1;
+      for (const frac of [0.33, 0.66, 1.0]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * frac, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+      ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+      ctx.stroke();
+
+      // 砲塔扇形射界（依 turretRelDeg 旋轉，0° 為車首向上）
+      const turretRad = (state.turretRelDeg || 0) * Math.PI / 180;
+      const halfCone = 16 * Math.PI / 180;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(turretRad);
+
+      ctx.fillStyle = 'rgba(57, 255, 20, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, -Math.PI * 0.5 - halfCone, -Math.PI * 0.5 + halfCone);
+      ctx.closePath();
+      ctx.fill();
+
+      // 砲管指向線
+      ctx.strokeStyle = '#39ff14';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -R * 0.85);
+      ctx.stroke();
+      ctx.restore();
+
+      // 車體矩形輪廓（車首朝上）
+      ctx.save();
+      ctx.strokeStyle = '#d8ead8';
+      ctx.fillStyle = 'rgba(60, 90, 68, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(cx - 8, cy - 13, 16, 26);
+      ctx.strokeRect(cx - 8, cy - 13, 16, 26);
+      // 車首指示三角
+      ctx.fillStyle = '#ffbe2e';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 17);
+      ctx.lineTo(cx - 4, cy - 13);
+      ctx.lineTo(cx + 4, cy - 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 繪製目標方位紅點（relX 右為正，relZ 前為正）
+      const maxRange = 2000;
+      const list = state.targetRadarList || [];
+      let aliveCount = 0;
+      for (const tgt of list) {
+        if (!tgt.alive) continue;
+        aliveCount++;
+        const dist = Math.hypot(tgt.relX, tgt.relZ);
+        const clamped = Math.min(dist, maxRange);
+        const scale = dist > 0.1 ? (clamped / maxRange) * (R - 5) / dist : 0;
+        const px = cx + tgt.relX * scale;
+        const py = cy - tgt.relZ * scale;
+
+        ctx.fillStyle = '#ff3838';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 56, 56, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const relNorm = (((state.turretRelDeg || 0) % 360) + 360) % 360;
+      radarTurretDeg.textContent = `${String(Math.round(relNorm)).padStart(3, '0')}°`;
+      radarHullHdg.textContent = `HDG ${String(Math.round(state.hullHeadingDeg || 0)).padStart(3, '0')}°`;
+      radarTgtCount.textContent = `TGT ${aliveCount}`;
+    }
+
+    /* ===================================================================== */
+    /*  每幀 HUD 更新回呼                                                     */
+    /* ===================================================================== */
+
+    function onHudUpdate(state) {
+      latestState = state;
+
+      // 動態調整引擎轉速聲浪
+      audio.updateEngineSpeed(state.speedKmh);
+
+      // 頂部任務列
+      hudStageBadge.textContent = `STAGE ${state.stageIndex}/4`;
+      hudStageTitle.textContent = state.stageTitle;
+      hudStageHint.textContent = state.stageHint;
+      hudTimer.textContent = `${state.timeLeft.toFixed(1)}s`;
+      hudTimer.classList.toggle('urgent', state.stagePhase === 'RUNNING' && state.timeLeft <= 6.0);
+      hudScore.textContent = String(state.score);
+
+      // 系統即時訊息
+      if (state.message && state.messageAge < 3.5) {
+        sysMsg.textContent = state.message;
+        sysMsg.classList.add('visible');
+      } else {
+        sysMsg.classList.remove('visible');
+      }
+
+      // LED 雷射測距讀數
+      if (state.opticMode === 'GAS' || state.fcsFault) {
+        ledRange.textContent = '----';
+        ledRange.classList.add('off');
+        laserStatusText.textContent = state.fcsFault ? 'FCS FAULT' : 'GAS NO LRF';
+      } else if (state.measuredRange != null) {
+        ledRange.textContent = String(state.measuredRange).padStart(4, '0');
+        ledRange.classList.remove('off');
+        laserStatusText.textContent = 'LRF LOCKED';
+      } else {
+        ledRange.textContent = '----';
+        ledRange.classList.add('off');
+        laserStatusText.textContent = state.laserStatus;
+      }
+
+      // 目標距離切換鈕
+      btnRangeStd.classList.toggle('active', state.targetRange == null);
+      btnRange1200.classList.toggle('active-amber', state.targetRange === 1200);
+      btnRange800.classList.toggle('active-amber', state.targetRange === 800);
+      btnRange400.classList.toggle('active-amber', state.targetRange === 400);
+      if (targetRangeText) {
+        const eff = state.effectiveRange || 1200;
+        targetRangeText.textContent = state.targetRange == null
+          ? `ACTIVE: ${eff}m (STD)`
+          : `OVERRIDE: ${state.targetRange}m`;
+      }
+
+      // 彈種燈號
+      btnAmmoApfsds.classList.toggle('active', state.ammo === 'APFSDS');
+      btnAmmoHeat.classList.toggle('active', state.ammo === 'HEAT');
+      ammoVelText.textContent = `V0 ${state.muzzleVelocity} m/s`;
+
+      // 裝填狀態燈
+      if (state.isReady) {
+        reloadLamp.textContent = 'READY';
+        reloadLamp.className = 'reload-lamp ready';
+      } else {
+        reloadLamp.textContent = `LOAD ${state.reloadRemaining.toFixed(1)}s`;
+        reloadLamp.className = 'reload-lamp loading';
+      }
+      fcsLeadText.textContent = `FCS LEAD: ${state.leadMils.yaw.toFixed(1)} mil`;
+
+      // 車速與表尺
+      hudSpeed.innerHTML = `${state.speedKmh.toFixed(1)} <span style="font-size:11px;color:var(--text-dim);">km/h</span>`;
+      const needMoveWarn = state.stageIndex === 2 && state.stagePhase === 'RUNNING' && state.speedMs < 4.0;
+      hudSpeed.classList.toggle('warn', needMoveWarn);
+      hudSuperElev.textContent = `SE: ${state.superElevationMils.toFixed(1)} mil`;
+
+      // 光學通道切換鈕
+      btnOpticDay.classList.toggle('active', state.opticMode === 'DAY');
+      btnOpticCvtts.classList.toggle('active', state.opticMode === 'CVTTS');
+      btnOpticGas.classList.toggle('active-amber', state.opticMode === 'GAS');
+      btnOpticDay.classList.toggle('faulted', state.fcsFault);
+      btnOpticCvtts.classList.toggle('faulted', state.fcsFault);
+      opticZoomText.textContent = state.opticMode === 'CVTTS'
+        ? `ZOOM: ${state.zoom}X (${state.thermalPolarity === 'WHITE_HOT' ? 'W-HOT' : 'B-HOT'})`
+        : `ZOOM: ${state.zoom}X`;
+
+      // 繪製瞄準鏡 Canvas 2D 與雷達
+      drawReticleHUD(state);
+      drawRadar(state);
+
+      // 檢查是否結束 4 階段測考
+      if (state.isFinished && !resultShown) {
+        showResultsModal(state);
+      }
+    }
+
+    function showResultsModal(state) {
+      resultShown = true;
+      updatePointerHint();
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+
+      const passed = state.score >= 70;
+      resTotalScore.textContent = `${state.score} 分`;
+      resTotalScore.style.color = passed ? 'var(--led-green)' : 'var(--led-red)';
+      resVerdict.textContent = passed ? '合格 QUALIFIED' : '不合格 FAILED';
+      resVerdict.className = `result-verdict ${passed ? 'pass' : 'fail'}`;
+
+      resTbody.innerHTML = '';
+      for (const r of state.results) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>第 ${r.stageIndex} 階段</td>
+          <td>${r.title}</td>
+          <td>${r.hits} / ${r.shots}</td>
+          <td>${r.timeUsed}s</td>
+          <td style="font-weight:700;color:${r.cleared ? 'var(--led-green)' : 'var(--led-amber)'};">${r.score}</td>
+        `;
+        resTbody.appendChild(tr);
+      }
+
+      resultModal.classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
